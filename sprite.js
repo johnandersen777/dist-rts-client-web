@@ -74,11 +74,12 @@ class sprite {
     }
   }
   update(modifier) {
+    var facing = this.angle_of();
     if (typeof this.stats.speed !== 'undefined' &&
       this.stats.max_speed > 0 &&
       typeof this.stats.x !== 'undefined' &&
       typeof this.stats.y !== 'undefined' &&
-      this.angle_of()) {
+      facing !== false) {
       if (this.stats.speed < 0) {
         this.stats.speed = 0;
       }
@@ -89,7 +90,7 @@ class sprite {
       } else if (this.stats.speed + this.stats.acceleration <= this.stats.max_speed) {
         this.stats.speed += this.stats.acceleration * 2 * modifier;
       }
-      var to_angle = this.angle_of() - this.angle;
+      var to_angle = facing - this.angle;
       if (to_angle < 0) {
         if (to_angle <= -360) {
           this.angle += to_angle;

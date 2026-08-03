@@ -14,8 +14,8 @@ var space = function space(canvas_div_id) {
   this.player = false;
   this.controlling = false;
   this.back['background'] = new space_background(this);
-  this.back['background'].color = '#0B173B';
-  this.back['stars'] = new star_field(this);
+  this.back['background'].color = '#8BC34A';
+  this.back['flowers'] = new flower_field(this);
   // Setup api
   this.api_setup();
   return this;

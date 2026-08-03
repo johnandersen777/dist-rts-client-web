@@ -39,10 +39,11 @@ class structure extends unit {
   }
   create_unit(event) {
     var create_type = false;
-    for (var i = 0; i < event.path.length; i++) {
+    var path = event.path || event.composedPath();
+    for (var i = 0; i < path.length; i++) {
       for (var j = 0; j < this.options_displayed.length; j++) {
-        if (event.path[i].hasOwnProperty("title") &&
-          event.path[i].title === this.options_displayed[j].title) {
+        if (path[i].hasOwnProperty("title") &&
+          path[i].title === this.options_displayed[j].title) {
           create_type = this.options_displayed[j].title;
         }
       }
