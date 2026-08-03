@@ -128,14 +128,10 @@ var space_background = function space_background(game) {
 space_background.prototype.draw = function (ctx) {
   if (this.game.canvas_div && this.color) {
     // Size the grass to the zoomed view so you can never scroll past it
-    var g = this.game;
-    var f = g.zoom_focus();
+    var r = this.game.view_region();
     ctx.beginPath();
     ctx.fillStyle = this.color;
-    ctx.rect(f.x - (g.canvas_div.width / 2) / g.zoom,
-      f.y - (g.canvas_div.height / 2) / g.zoom,
-      g.canvas_div.width / g.zoom,
-      g.canvas_div.height / g.zoom);
+    ctx.rect(r.left, r.top, r.right - r.left, r.bottom - r.top);
     ctx.fill();
   }
 }

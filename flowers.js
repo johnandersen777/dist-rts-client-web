@@ -4,16 +4,7 @@ var flower_field = function flower_field(game) {
 }
 
 flower_field.prototype.region = function () {
-  var g = this.game;
-  var f = g.zoom_focus();
-  var half_w = (g.canvas_div.width / 2) / g.zoom;
-  var half_h = (g.canvas_div.height / 2) / g.zoom;
-  return {
-    left: f.x - half_w,
-    right: f.x + half_w,
-    top: f.y - half_h,
-    bottom: f.y + half_h
-  };
+  return this.game.view_region();
 }
 
 flower_field.prototype.create = function () {

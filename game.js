@@ -108,7 +108,7 @@ game.prototype.apply_zoom = function () {
   }
 }
 
-game.prototype.zoom_focus = function () {
+game.prototype.zoom_base = function () {
   if (this.controlling &&
     typeof this.controlling.x !== 'undefined' &&
     typeof this.controlling.y !== 'undefined') {
@@ -120,6 +120,27 @@ game.prototype.zoom_focus = function () {
   return {
     x: this.canvas_div.width / 2,
     y: this.canvas_div.height / 2
+  };
+}
+
+game.prototype.zoom_focus = function () {
+  if (this.zoom_center &&
+    typeof this.zoom_center.x !== 'undefined' &&
+    typeof this.zoom_center.y !== 'undefined') {
+    return this.zoom_center;
+  }
+  return this.zoom_base();
+}
+
+// World-space bounds of the whole screen for the current zoom focus
+game.prototype.view_region = function () {
+  var f = this.zoom_focus();
+  var z = this.zoom;
+  return {
+    left: f.x - f.x / z,
+    right: f.x + (this.canvas_div.width - f.x) / z,
+    top: f.y - f.y / z,
+    bottom: f.y + (this.canvas_div.height - f.y) / z
   };
 }
 
@@ -142,7 +163,22 @@ game.prototype.bind_zoom_input = function () {
   this.canvas_div.addEventListener("wheel", function (event) {
     event.preventDefault();
     var factor = event.deltaY < 0 ? 1.1 : 0.9;
-    self.zoom = Math.max(0.25, Math.min(5, self.zoom * factor));
+    var new_zoom = Math.max(0.25, Math.min(5, self.zoom * factor));
+    // Only zoom-to-cursor when zooming in. Zooming out just scales around
+    // the current center.
+    if (new_zoom > self.zoom) {
+      var c = {
+        x: event.clientX,
+        y: event.clientY
+      };
+      var old_center = self.zoom_focus();
+      var step = Math.min(1, Math.abs(new_zoom / self.zoom - 1) * 2);
+      self.zoom_center = {
+        x: old_center.x + (c.x - old_center.x) * step,
+        y: old_center.y + (c.y - old_center.y) * step
+      };
+    }
+    self.zoom = new_zoom;
   });
   document.addEventListener("keydown", function (event) {
     if (event.key === "+" || event.key === "=") {
