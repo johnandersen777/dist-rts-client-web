@@ -10,7 +10,11 @@ class selector {
     this.player = parent_player;
     // Use the game and extra to get mouse position functions
     this.get_real_pos = this.player.game.get_real_pos.bind(this.player.game);
-    this.get_mouse_pos = extra.get_mouse_pos.bind(extra);
+    var self = this;
+    this.get_mouse_pos = function (event) {
+      var p = extra.get_mouse_pos(event);
+      return self.player.game.screen_to_world(p.x, p.y);
+    };
     this.on_cords = extra.on_cords.bind(extra);
     this.in_cords = extra.in_cords.bind(extra);
     // For select box

@@ -3,20 +3,81 @@ var flower_field = function flower_field(game) {
   this.create();
 }
 
+flower_field.prototype.region = function () {
+  var g = this.game;
+  var f = g.zoom_focus();
+  var half_w = (g.canvas_div.width / 2) / g.zoom;
+  var half_h = (g.canvas_div.height / 2) / g.zoom;
+  return {
+    left: f.x - half_w,
+    right: f.x + half_w,
+    top: f.y - half_h,
+    bottom: f.y + half_h
+  };
+}
+
 flower_field.prototype.create = function () {
   this.flowers = [];
-  for (var n = 0; n < this.game.canvas_div.width / 10; ++n) {
-    this.flowers.push({
-      x: parseInt(Math.random() * this.game.canvas_div.width),
-      y: parseInt(Math.random() * this.game.canvas_div.height),
-      blink_rate: 1 + Math.random() * 3,
-      max_radius: 3 + Math.random() * 5,
-      radius: Math.random() * 3,
-      increasing: Math.round(Math.random()),
-      color: this.random_color(),
-      stem: 6 + Math.random() * 6
-    });
+  this.last_region = null;
+  this.keep_covered();
+}
+
+flower_field.prototype.make_flower = function (r) {
+  var w = r.right - r.left;
+  var h = r.bottom - r.top;
+  return {
+    x: r.left + Math.random() * w,
+    y: r.top + Math.random() * h,
+    blink_rate: 1 + Math.random() * 3,
+    max_radius: 3 + Math.random() * 5,
+    radius: Math.random() * 3,
+    increasing: Math.round(Math.random()),
+    color: this.random_color(),
+    stem: 6 + Math.random() * 6
+  };
+}
+
+// Keep the field covering the zoomed view at a uniform density. Existing
+// flowers keep their positions. Zooming out only adds flowers in the area
+// that is newly exposed; zooming in removes the ones that left the view.
+flower_field.prototype.keep_covered = function () {
+  var r = this.region();
+  var w = r.right - r.left;
+  var h = r.bottom - r.top;
+  // Same density as the original field (canvas.width / 10 over the initial
+  // canvas area), capped so extreme zoom-out stays fast
+  var density = 1 / 25000;
+  var target = Math.max(20, Math.min(6000, Math.floor(w * h * density)));
+
+  // Remove flowers that zooming left outside the view
+  for (var i = this.flowers.length - 1; i >= 0; --i) {
+    var fl = this.flowers[i];
+    if (fl.x < r.left || fl.x > r.right || fl.y < r.top || fl.y > r.bottom) {
+      this.flowers.splice(i, 1);
+    }
   }
+
+  // Add flowers only in the newly exposed area so the edges match the
+  // density of the already-covered middle
+  var attempts = 0;
+  while (this.flowers.length < target && attempts < 50000) {
+    var new_fl = this.make_flower(r);
+    attempts++;
+    // Reject flowers that land in the previously visible area
+    if (this.last_region &&
+      new_fl.x >= this.last_region.left && new_fl.x <= this.last_region.right &&
+      new_fl.y >= this.last_region.top && new_fl.y <= this.last_region.bottom) {
+      continue;
+    }
+    this.flowers.push(new_fl);
+  }
+
+  this.last_region = {
+    left: r.left,
+    right: r.right,
+    top: r.top,
+    bottom: r.bottom
+  };
 }
 
 flower_field.prototype.draw = function (ctx) {
@@ -65,40 +126,29 @@ flower_field.prototype.draw = function (ctx) {
 
 flower_field.prototype.update = function (modifier) {
   this.blink(modifier);
+  this.keep_covered();
   if ((this.game.canvas_div && this.game.controlling &&
       typeof this.game.controlling.stats.speed !== 'undefined' &&
       typeof this.game.controlling.stats.x !== 'undefined' &&
       typeof this.game.controlling.stats.y !== 'undefined') &&
     ((this.game.controlling.angle_of() &&
       Object.keys(this.game.controlling.stats.keys_down).length > 0) || this.game.controlling.stats.speed > 0)) {
+    var r = this.region();
+    var w = r.right - r.left;
+    var h = r.bottom - r.top;
     for (var flower in this.flowers) {
       this.flowers[flower].x -= Math.cos(this.game.controlling.angle * Math.PI / 180) * this.game.controlling.stats.speed * modifier;
       this.flowers[flower].y -= Math.sin(this.game.controlling.angle * Math.PI / 180) * this.game.controlling.stats.speed * modifier;
-      var prev_x = this.flowers[flower].x,
-        prev_y = this.flowers[flower].y;
-      if (this.flowers[flower].x < 0) {
-        this.flowers[flower].x += this.game.canvas_div.width - Math.random() * 30;
+      // Wrap back into the zoomed view
+      if (this.flowers[flower].x < r.left) {
+        this.flowers[flower].x += w;
+      } else if (this.flowers[flower].x > r.right) {
+        this.flowers[flower].x -= w;
       }
-      if (this.flowers[flower].x > this.game.canvas_div.width) {
-        this.flowers[flower].x -= this.game.canvas_div.width - Math.random() * 30;
-      }
-      if (this.flowers[flower].y < 0) {
-        this.flowers[flower].y += this.game.canvas_div.height - Math.random() * 30;
-      }
-      if (this.flowers[flower].y > this.game.canvas_div.height) {
-        this.flowers[flower].y -= this.game.canvas_div.height - Math.random() * 30;
-      }
-      if (this.flowers[flower].x != prev_x || this.flowers[flower].y != prev_y) {
-        this.flowers[flower] = {
-          x: this.flowers[flower].x,
-          y: this.flowers[flower].y,
-          blink_rate: 1 + Math.random() * 3,
-          max_radius: 3 + Math.random() * 5,
-          radius: Math.random() * 3,
-          increasing: Math.round(Math.random()),
-          color: this.random_color(),
-          stem: 6 + Math.random() * 6
-        }
+      if (this.flowers[flower].y < r.top) {
+        this.flowers[flower].y += h;
+      } else if (this.flowers[flower].y > r.bottom) {
+        this.flowers[flower].y -= h;
       }
     }
   }

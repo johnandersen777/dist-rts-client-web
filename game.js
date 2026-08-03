@@ -6,6 +6,7 @@ var game = function game() {
   this.updates = {};
   this.running = false;
   this.then = Date.now();
+  this.zoom = 1;
   return this;
 }
 
@@ -13,6 +14,7 @@ game.prototype.set_canvas = function (canvas_div_id) {
   this.canvas_div = document.getElementById(canvas_div_id);
   if (this.canvas_div) {
     this.ctx = this.canvas_div.getContext("2d");
+    this.bind_zoom_input();
   }
 }
 
@@ -58,6 +60,9 @@ game.prototype.update = function (modifier) {
 game.prototype.draw = function () {
   if (this.canvas_div) {
     this.ctx.clear(this.canvas_div);
+    // Everything zooms around the camera focus
+    this.ctx.save();
+    this.apply_zoom();
     for (var i in this.back) {
       if (this.should_draw(this.back[i])) {
         this.back[i].draw(this.ctx);
@@ -73,6 +78,7 @@ game.prototype.draw = function () {
         this.front[i].draw(this.ctx);
       }
     }
+    this.ctx.restore();
   }
 }
 
@@ -91,6 +97,60 @@ game.prototype.should_draw = function (object) {
     }
   }
   return false;
+}
+
+game.prototype.apply_zoom = function () {
+  if (this.zoom !== 1 && this.canvas_div) {
+    var f = this.zoom_focus();
+    this.ctx.translate(f.x, f.y);
+    this.ctx.scale(this.zoom, this.zoom);
+    this.ctx.translate(-f.x, -f.y);
+  }
+}
+
+game.prototype.zoom_focus = function () {
+  if (this.controlling &&
+    typeof this.controlling.x !== 'undefined' &&
+    typeof this.controlling.y !== 'undefined') {
+    return {
+      x: this.controlling.x,
+      y: this.controlling.y
+    };
+  }
+  return {
+    x: this.canvas_div.width / 2,
+    y: this.canvas_div.height / 2
+  };
+}
+
+game.prototype.screen_to_world = function (x, y) {
+  if (this.zoom !== 1) {
+    var f = this.zoom_focus();
+    return {
+      x: f.x + (x - f.x) / this.zoom,
+      y: f.y + (y - f.y) / this.zoom
+    };
+  }
+  return {
+    x: x,
+    y: y
+  };
+}
+
+game.prototype.bind_zoom_input = function () {
+  var self = this;
+  this.canvas_div.addEventListener("wheel", function (event) {
+    event.preventDefault();
+    var factor = event.deltaY < 0 ? 1.1 : 0.9;
+    self.zoom = Math.max(0.25, Math.min(5, self.zoom * factor));
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "+" || event.key === "=") {
+      self.zoom = Math.max(0.25, Math.min(5, self.zoom * 1.1));
+    } else if (event.key === "-" || event.key === "_") {
+      self.zoom = Math.max(0.25, Math.min(5, self.zoom * 0.9));
+    }
+  });
 }
 
 game.prototype.start = function () {

@@ -10,10 +10,7 @@ game.prototype.get_mouse_pos = function (event) {
     y = event.clientY + document.body.scrollTop +
       document.documentElement.scrollTop;
   }
-  return {
-    x: x,
-    y: y
-  };
+  return this.screen_to_world(x, y);
 }
 
 game.prototype.on_cords = function (cords, object) {
