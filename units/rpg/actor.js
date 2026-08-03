@@ -33,6 +33,9 @@ class rpg_actor extends unit {
       self.columns = sprite.columns;
       self.rows = sprite.rows;
       self.animation_speed = sprite.animationSpeed;
+      // Standard walk cycle frame order and idle frame
+      self.walk_order = rpg_sprite.walk_order(sprite.columns);
+      self.idle_frame = rpg_sprite.idle_frame(sprite.columns);
       self.image = sprite.image;
       self.show = true;
       self.send_update();
@@ -113,10 +116,12 @@ class rpg_actor extends unit {
   // Which column of the sprite sheet to draw based on animation time
   frame_column() {
     if (this.sheet && this.stats.speed > 0) {
-      var seconds_per_frame = this.animation_speed / 1000;
-      return Math.floor(this.frame_time / seconds_per_frame) % this.columns;
+      // Default 150ms timing per the standard when the record omits it
+      var seconds_per_frame = (this.animation_speed || 150) / 1000;
+      var step = Math.floor(this.frame_time / seconds_per_frame);
+      return this.walk_order[step % this.walk_order.length];
     }
-    return 0;
+    return this.idle_frame;
   }
 }
 window.unit_types.rpg_actor = rpg_actor;

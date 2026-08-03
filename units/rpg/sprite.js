@@ -49,6 +49,25 @@ class rpg_sprite {
   static default_uri() {
     return "at://did:plc:5svqtrhheairglgiiyvutzik/actor.rpg.sprite/self";
   }
+  // Standard walk cycle frame order. 3-column sheets use [0,1,2,1]
+  // (step, idle, step, idle); other widths ping-pong across all columns.
+  static walk_order(columns) {
+    if (columns === 3) {
+      return [0, 1, 2, 1];
+    }
+    var order = [];
+    for (var i = 0; i < columns; i++) {
+      order.push(i);
+    }
+    for (var j = columns - 2; j > 0; j--) {
+      order.push(j);
+    }
+    return order;
+  }
+  // Default idle frame: 1 for 3-column sheets, 0 otherwise
+  static idle_frame(columns) {
+    return columns === 3 ? 1 : 0;
+  }
   // Load (and cache) a sprite from an at:// URI
   static load(at_uri) {
     if (rpg_sprite.cache[at_uri]) {
