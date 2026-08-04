@@ -101,6 +101,43 @@ class Story {
       this.speech = null;
     }
   }
+  wait(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
+  }
+  // Resolve when a unit stops moving — its dest is reached (sprite.at_dest
+  // clears stats.dest on arrival).
+  wait_arrival(unit) {
+    return new Promise(function (resolve) {
+      function check() {
+        if (!unit) {
+          resolve();
+          return;
+        }
+        var dest = unit.stats && unit.stats.dest;
+        if (!dest || Object.keys(dest).length === 0) {
+          resolve();
+          return;
+        }
+        setTimeout(check, 100);
+      }
+      check();
+    });
+  }
+  // Resolve when an rpg_building finishes construction
+  wait_built(unit) {
+    return new Promise(function (resolve) {
+      function check() {
+        if (!unit || unit.complete) {
+          resolve();
+          return;
+        }
+        setTimeout(check, 100);
+      }
+      check();
+    });
+  }
 }
 
 // Canvas speech bubble. Lives in game.front (not middle — adjust_to_controlling
@@ -187,12 +224,15 @@ function story_setup_actor_sprite() {
   });
 }
 
-// Prototype story. Uses the controller to drive a scripted beat sequence:
+// Prototype story. Uses the controller to drive a scripted beat sequence.
+// Beats fire when each movement/build actually completes, not on a clock:
 //   story.begin          create a fighter + rpg actor, both walk to a meeting
 //                        point
-//   story.actor_depart   actor walks off screen (goes away)
-//   story.build_barracks story builds a barracks next to where the actor was
-//   story.actor_return   actor walks back to the fighter
+//   story.actor_depart   actor walks to the build site
+//   story.build_barracks barracks is placed next to where the actor arrived;
+//                        the actor waits there through construction
+//   story.actor_return   once the barracks is built, the actor walks back to
+//                        the fighter
 //   story.speak          speech bubble appears above the actor
 //   story.end            bubble hides
 function run_story(controller) {
@@ -201,6 +241,9 @@ function run_story(controller) {
 
   var FIGHTER = { x: 320, y: 320 };
   var ACTOR = { x: 560, y: 320 };
+  // Where the actor goes to set up the build; the barracks is placed next to
+  // this spot once he arrives.
+  var BUILD_SITE = { x: 800, y: 320 };
   // Instant movement (no acceleration ramp) so beat timing is predictable
   var MOVE = { max_speed: 300, acceleration: false };
 
@@ -220,22 +263,27 @@ function run_story(controller) {
   });
 
   story.on("story.actor_depart", function (ev) {
-    var actor = story.entities.actor;
-    // Remember the actor's location so the barracks builds next to it
-    story.entities.actor_origin = { x: actor.stats.x, y: actor.stats.y };
-    actor.set_dest({ x: actor.stats.x + 700, y: actor.stats.y - 240 });
+    // Actor leaves the meeting point and walks to the build site
+    story.entities.actor.set_dest(BUILD_SITE);
   });
 
   story.on("story.build_barracks", function (ev) {
-    var origin = story.entities.actor_origin || ACTOR;
-    controller.player("user").spawn_barracks({
-      x: origin.x + 40,
-      y: origin.y + 60,
+    // Barracks goes up next to where the actor is standing. The actor stays
+    // put; construction runs while he waits.
+    var actor = story.entities.actor;
+    var site = { x: actor.stats.x, y: actor.stats.y };
+    story.entities.barracks = story.spawn("user", "barracks", "rpg_building", {
       uri: "at://did:demo:barracks/com.nahdig.rpg.object/self",
+      stats: {
+        x: site.x + 40,
+        y: site.y + 60,
+        construction: { current: 0, max: 100 },
+      },
     });
   });
 
   story.on("story.actor_return", function (ev) {
+    // Barracks is built; the actor walks back to the fighter
     var fighter = story.entities.fighter;
     var actor = story.entities.actor;
     actor.set_dest({ x: fighter.stats.x - 60, y: fighter.stats.y });
@@ -252,14 +300,27 @@ function run_story(controller) {
   controller.after_start(function () {
     story_setup_actor_sprite().then(function () {
       events.emit("story.begin");
-      setTimeout(function () { events.emit("story.actor_depart"); }, 1600);
-      setTimeout(function () { events.emit("story.build_barracks"); }, 4200);
-      setTimeout(function () { events.emit("story.actor_return"); }, 5800);
-      setTimeout(function () { events.emit("story.speak"); }, 7800);
-      setTimeout(function () { events.emit("story.end"); }, 10600);
+      // Each step waits for the previous one to actually finish
+      return Promise.all([
+        story.wait_arrival(story.entities.fighter),
+        story.wait_arrival(story.entities.actor),
+      ]);
+    }).then(function () {
+      events.emit("story.actor_depart");
+      return story.wait_arrival(story.entities.actor);
+    }).then(function () {
+      events.emit("story.build_barracks");
+      return story.wait_built(story.entities.barracks);
+    }).then(function () {
+      events.emit("story.actor_return");
+      return story.wait_arrival(story.entities.actor);
+    }).then(function () {
+      events.emit("story.speak");
+      return story.wait(3000);
+    }).then(function () {
+      events.emit("story.end");
     }).catch(function (err) {
-      console.error("story: actor sprite setup failed", err);
-      events.emit("story.begin");
+      console.error("story: beat failed", err);
     });
   });
 
