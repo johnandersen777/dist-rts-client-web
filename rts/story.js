@@ -72,6 +72,16 @@ class Story {
   spawn(playerName, name, type, options) {
     return this.controller.player(playerName).create_unit(name, type, options);
   }
+  // Place a land item (road, market-circle) in the ground layer, under units
+  spawn_land(playerName, name, kind, options) {
+    options = options || {};
+    options.kind = kind;
+    options.name = name;
+    options.game = this.game;
+    var land = new rpg_land(options);
+    this.game.ground[land.stats.Id] = land;
+    return land;
+  }
   // Remove a named story entity from the world
   remove(name) {
     var u = this.entities[name];
@@ -224,6 +234,19 @@ function story_setup_actor_sprite() {
   });
 }
 
+// Register the market/ land records (road + market circle) so rpg_land can
+// load them from local_records without a network fetch.
+function story_setup_market() {
+  return Promise.all([
+    rpg_local.setup_record(
+      "market/", "road.json",
+      "at://did:demo:market/com.nahdig.rpg.object/road"),
+    rpg_local.setup_record(
+      "market/", "marketCircle.json",
+      "at://did:demo:market/com.nahdig.rpg.object/marketCircle"),
+  ]);
+}
+
 // Prototype story. Uses the controller to drive a scripted beat sequence.
 // Beats fire when each movement/build actually completes, not on a clock:
 //   story.begin          create a fighter + rpg actor, both walk to a meeting
@@ -248,6 +271,18 @@ function run_story(controller) {
   var MOVE = { max_speed: 300, acceleration: false };
 
   story.on("story.begin", function (ev) {
+    var meet_x = (FIGHTER.x + ACTOR.x) / 2;
+    // Land first: a market circle where the two meet, and the road the actor
+    // walks along to the barracks build site. Ground renders under units.
+    story.entities.market = story.spawn_land("user", "market_circle", "marketCircle", {
+      uri: "at://did:demo:market/com.nahdig.rpg.object/marketCircle",
+      center: { x: meet_x, y: FIGHTER.y },
+    });
+    story.entities.road = story.spawn_land("user", "road_main", "road", {
+      uri: "at://did:demo:market/com.nahdig.rpg.object/road",
+      start: { x: meet_x, y: FIGHTER.y },
+      end: { x: BUILD_SITE.x, y: BUILD_SITE.y },
+    });
     var fighter = story.spawn("user", "fighter1", "fighter_basic", {
       stats: Object.assign({ x: FIGHTER.x, y: FIGHTER.y }, MOVE),
     });
@@ -256,8 +291,7 @@ function run_story(controller) {
     });
     story.entities.fighter = fighter;
     story.entities.actor = actor;
-    // Get close to each other: both walk to a meeting point
-    var meet_x = (FIGHTER.x + ACTOR.x) / 2;
+    // Get close to each other on the market circle
     fighter.set_dest({ x: meet_x - 40, y: FIGHTER.y });
     actor.set_dest({ x: meet_x + 40, y: FIGHTER.y });
   });
@@ -299,6 +333,8 @@ function run_story(controller) {
 
   controller.after_start(function () {
     story_setup_actor_sprite().then(function () {
+      return story_setup_market();
+    }).then(function () {
       events.emit("story.begin");
       // Each step waits for the previous one to actually finish
       return Promise.all([

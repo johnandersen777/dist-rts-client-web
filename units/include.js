@@ -10,5 +10,6 @@ var scripts = [
   "rpg/sign.js",
   "rpg/cart.js",
   "rpg/modal.js",
+  "rpg/land.js",
 ];
 load_scripts();

@@ -2,6 +2,9 @@ var game = function game() {
   this.all = {};
   this.front = {};
   this.middle = {};
+  // Land items (roads, plazas) that sit under most game objects. Drawn after
+  // back, before middle, and shifted like middle so they stay world-aligned.
+  this.ground = {};
   this.back = {};
   this.updates = {};
   this.running = false;
@@ -45,6 +48,11 @@ game.prototype.update = function (modifier) {
       this.back[i].update(modifier);
     }
   }
+  for (var i in this.ground) {
+    if (typeof this.ground[i].update === 'function') {
+      this.ground[i].update(modifier);
+    }
+  }
   for (var i in this.middle) {
     if (typeof this.middle[i].update === 'function') {
       this.middle[i].update(modifier);
@@ -66,6 +74,11 @@ game.prototype.draw = function () {
     for (var i in this.back) {
       if (this.should_draw(this.back[i])) {
         this.back[i].draw(this.ctx);
+      }
+    }
+    for (var i in this.ground) {
+      if (this.should_draw(this.ground[i])) {
+        this.ground[i].draw(this.ctx);
       }
     }
     for (var i in this.middle) {

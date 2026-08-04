@@ -26,6 +26,14 @@ class rpg_local {
     }
     return object;
   }
+  // Register a single local record (no sprite pipeline). Used for land items
+  // and other record-only objects served from a directory.
+  static async setup_record(base, file, uri) {
+    base = base.replace(/\/+$/, "") + "/";
+    var record = await rpg_local.fetch_json(base + file);
+    rpg_sprite.local_records[uri] = { value: record };
+    return record;
+  }
   static async fetch_json(url) {
     var response = await fetch(url);
     if (!response.ok) {

@@ -45,6 +45,10 @@ space.prototype.stop = function () {
 
 space.prototype.adjust_to_controlling = function () {
   if (this.controlling) {
+    for (var object in this.ground) {
+      this.ground[object].x = (this.ground[object].stats.x - this.controlling.stats.x) + this.controlling.x;
+      this.ground[object].y = (this.ground[object].stats.y - this.controlling.stats.y) + this.controlling.y;
+    }
     for (var object in this.middle) {
       this.middle[object].x = (this.middle[object].stats.x - this.controlling.stats.x) + this.controlling.x;
       this.middle[object].y = (this.middle[object].stats.y - this.controlling.stats.y) + this.controlling.y;

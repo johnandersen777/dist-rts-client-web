@@ -46,6 +46,8 @@ class rpg_object {
     this.building = this.kind === "building" ? this.content : null;
     this.sign = this.kind === "sign" ? this.content : null;
     this.cart = this.kind === "cart" ? this.content : null;
+    this.road = this.kind === "road" ? this.content : null;
+    this.marketCircle = this.kind === "marketCircle" ? this.content : null;
   }
   // Load (and cache) an object from an at:// URI
   static load(at_uri) {
