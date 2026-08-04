@@ -95,6 +95,22 @@ main_game.start();
 
 document.getElementById('playername').value += Math.floor((Math.random() * 100) + 1);
 
+// Demo mode (?demo): auto-load units, start a player, then spawn a barracks
+// that builds through its construction phases on game load.
+function demo_start() {
+  var unit_url = document.getElementById('unit_url').value || "units/";
+  main_game.load_units(unit_url);
+  main_game.start_player(document.getElementById('playername').value);
+  window.on_units_loaded.push(function () {
+    rpg_local.setup("barracks/").then(function () {
+      main_game.spawn_barracks({});
+    });
+  });
+}
+if (location.search.indexOf("demo") !== -1) {
+  demo_start();
+}
+
 function load_units() {
 	var load_url = document.getElementById('unit_url').value;
 	main_game.load_units(load_url);

@@ -82,6 +82,15 @@ class rpg_sprite {
     return promise;
   }
   static async fetch_sprite(at_uri) {
+    // Local override: records registered in local_records (see rpg_local)
+    // skip the network and use a pre-fetched blob. Lets generated sprites
+    // load without publishing to a PDS.
+    var local = rpg_sprite.local_records[at_uri];
+    if (local) {
+      var local_image = await rpg_sprite.blob_image(
+        local.blob, local.value.spriteSheet.mimeType || "image/png");
+      return new rpg_sprite(at_uri, "local", local.value, local_image);
+    }
     var parsed = rpg_sprite.parse_at_uri(at_uri);
     var did = await rpg_sprite.resolve_did(parsed.did);
     var pds = await rpg_sprite.resolve_pds(did);
@@ -195,5 +204,8 @@ class rpg_sprite {
   }
 }
 rpg_sprite.cache = {};
+// Offline record override map: at:// URI -> { value, blob? }. Shared by
+// rpg_sprite and rpg_object; blob is the raw sprite sheet bytes.
+rpg_sprite.local_records = {};
 window.rpg_sprite = rpg_sprite;
 unit_loaded();

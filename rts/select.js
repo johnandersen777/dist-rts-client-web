@@ -114,7 +114,22 @@ class selector {
       console.log("Middle Mouse button pressed.");
       break;
     case 3:
-      this.unselect_all();
+      // Right click: open a modal on a modal-able unit under the cursor
+      // (e.g. a complete building), otherwise clear selection.
+      var mouse_at = this.get_mouse_pos(event);
+      var modal_opened = false;
+      for (var i in this.player.units) {
+        var candidate = this.player.units[i];
+        if (typeof candidate.open_modal === "function" &&
+          this.on_cords(mouse_at, candidate)) {
+          candidate.open_modal(event);
+          modal_opened = true;
+          break;
+        }
+      }
+      if (!modal_opened) {
+        this.unselect_all();
+      }
       break;
     default:
       console.log("You have a strange Mouse!");

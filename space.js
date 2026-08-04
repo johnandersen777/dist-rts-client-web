@@ -85,6 +85,32 @@ space.prototype.add_unit = function (add) {
   return add;
 }
 
+space.prototype.spawn_barracks = function (options) {
+  options = options || {};
+  if (!this.player) {
+    throw new Error("spawn_barracks: start a player first");
+  }
+  var uri = options.uri || "at://did:demo:barracks/com.nahdig.rpg.object/self";
+  var x = options.x;
+  var y = options.y;
+  if (typeof x === "undefined") {
+    x = (this.controlling && typeof this.controlling.stats.x !== "undefined") ?
+      this.controlling.stats.x + 80 : 300;
+  }
+  if (typeof y === "undefined") {
+    y = (this.controlling && typeof this.controlling.stats.y !== "undefined") ?
+      this.controlling.stats.y + 80 : 300;
+  }
+  return this.player.create_unit("barracks", "rpg_building", {
+    uri: uri,
+    stats: {
+      x: x,
+      y: y,
+      construction: { current: 0, max: 100 }
+    }
+  });
+}
+
 space.prototype.create_unit = function (name, type, options) {
   if (typeof options === "undefined") {
     options = {};
