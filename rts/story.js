@@ -1,0 +1,272 @@
+"use strict";
+
+// Story system. A Story consumes events from an event source and uses the
+// Controller to create / move / remove game objects and sprites dynamically.
+// The prototype wiring lives in run_story() — the event source can be any
+// producer (timed script, websocket, AI), the Story just reacts.
+//
+// Usage:
+//   var events = new event_source();
+//   var story = new Story(controller, events);
+//   story.on("story.begin", function (ev) {
+//     story.spawn("user", "hero1", "rpg_actor", {...});
+//   });
+//   events.emit("story.begin");
+
+// Minimal event source: an object with on(type, fn) / emit(type, data).
+class event_source {
+  constructor() {
+    this.listeners = {};
+  }
+  on(type, fn) {
+    if (!this.listeners[type]) {
+      this.listeners[type] = [];
+    }
+    this.listeners[type].push(fn);
+  }
+  emit(type, data) {
+    var list = this.listeners[type] || [];
+    for (var i = 0; i < list.length; i++) {
+      list[i]({ type: type, data: data });
+    }
+  }
+}
+
+class Story {
+  constructor(controller, source) {
+    this.controller = controller;
+    this.game = controller.game;
+    this.source = source || null;
+    // Named story entities, e.g. this.entities.actor
+    this.entities = {};
+    this.speech = null;
+    this._handlers = {};
+    if (this.source) {
+      this.listen(this.source);
+    }
+  }
+  // Register a handler for an event type. If a source is attached it is
+  // subscribed immediately.
+  on(type, handler) {
+    this._handlers[type] = handler;
+    if (this.source) {
+      this.source.on(type, this.handle.bind(this));
+    }
+    return this;
+  }
+  listen(source) {
+    this.source = source;
+    for (var type in this._handlers) {
+      source.on(type, this.handle.bind(this));
+    }
+    return this;
+  }
+  // Route a single event to its handler
+  handle(event) {
+    var h = this._handlers[event.type];
+    if (h) {
+      h(event);
+    }
+  }
+  // Create a game object for a player via the controller
+  spawn(playerName, name, type, options) {
+    return this.controller.player(playerName).create_unit(name, type, options);
+  }
+  // Remove a named story entity from the world
+  remove(name) {
+    var u = this.entities[name];
+    if (!u) {
+      return null;
+    }
+    delete this.entities[name];
+    return this.controller.remove(u.stats.Id);
+  }
+  // Show a speech bubble above a named story entity ("" hides it)
+  say(actorName, text) {
+    this.clear_speech();
+    if (!text) {
+      return;
+    }
+    var actor = this.entities[actorName];
+    if (!actor) {
+      console.warn("story.say: no entity", actorName);
+      return;
+    }
+    this.speech = new speech_bubble(actor, text);
+    this.game.front[this.speech.stats.Id] = this.speech;
+  }
+  clear_speech() {
+    if (this.speech) {
+      delete this.game.front[this.speech.stats.Id];
+      this.speech = null;
+    }
+  }
+}
+
+// Canvas speech bubble. Lives in game.front (not middle — adjust_to_controlling
+// rewrites middle x/y from stats and a bubble has no stats). Repositions to the
+// target's current screen position each frame.
+class speech_bubble {
+  constructor(target, text) {
+    this.stats = {
+      Id: "speech_bubble_" + Math.floor(Math.random() * 1e9),
+    };
+    this.target = target;
+    this.text = text;
+    this.x = 0;
+    this.y = 0;
+  }
+  update(modifier) {
+    if (this.target) {
+      this.x = this.target.x;
+      this.y = this.target.y - 96;
+    }
+  }
+  draw(ctx) {
+    if (!this.text) {
+      return;
+    }
+    var w = 150;
+    var h = 38;
+    var x = this.x - w / 2;
+    var y = this.y;
+    var r = 8;
+    ctx.save();
+    // Rounded rect body
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ctx.fill();
+    ctx.strokeStyle = "#333333";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Tail down to the speaker
+    ctx.beginPath();
+    ctx.moveTo(this.x - 8, y + h);
+    ctx.lineTo(this.x, y + h + 12);
+    ctx.lineTo(this.x + 8, y + h);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ctx.fill();
+    ctx.strokeStyle = "#333333";
+    ctx.stroke();
+    // Text
+    ctx.fillStyle = "#111111";
+    ctx.font = "13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(this.text, this.x, y + h / 2 + 2);
+    ctx.restore();
+  }
+}
+
+// Register the atproto/ snapshot of John's actor sprite so rpg_actor's
+// default_uri() renders without a network fetch.
+function story_setup_actor_sprite() {
+  return Promise.all([
+    fetch("atproto/actor.rpg.sprite.self.json").then(function (r) {
+      return r.json();
+    }),
+    fetch("atproto/sprite.png").then(function (r) {
+      return r.arrayBuffer();
+    }),
+  ]).then(function (parts) {
+    rpg_sprite.local_records[rpg_sprite.default_uri()] = {
+      value: parts[0],
+      blob: parts[1],
+    };
+  });
+}
+
+// Prototype story. Uses the controller to drive a scripted beat sequence:
+//   story.begin          create a fighter + rpg actor, both walk to a meeting
+//                        point
+//   story.actor_depart   actor walks off screen (goes away)
+//   story.build_barracks story builds a barracks next to where the actor was
+//   story.actor_return   actor walks back to the fighter
+//   story.speak          speech bubble appears above the actor
+//   story.end            bubble hides
+function run_story(controller) {
+  var events = new event_source();
+  var story = new Story(controller, events);
+
+  var FIGHTER = { x: 320, y: 320 };
+  var ACTOR = { x: 560, y: 320 };
+  // Instant movement (no acceleration ramp) so beat timing is predictable
+  var MOVE = { max_speed: 300, acceleration: false };
+
+  story.on("story.begin", function (ev) {
+    var fighter = story.spawn("user", "fighter1", "fighter_basic", {
+      stats: Object.assign({ x: FIGHTER.x, y: FIGHTER.y }, MOVE),
+    });
+    var actor = story.spawn("user", "hero1", "rpg_actor", {
+      stats: Object.assign({ x: ACTOR.x, y: ACTOR.y }, MOVE),
+    });
+    story.entities.fighter = fighter;
+    story.entities.actor = actor;
+    // Get close to each other: both walk to a meeting point
+    var meet_x = (FIGHTER.x + ACTOR.x) / 2;
+    fighter.set_dest({ x: meet_x - 40, y: FIGHTER.y });
+    actor.set_dest({ x: meet_x + 40, y: FIGHTER.y });
+  });
+
+  story.on("story.actor_depart", function (ev) {
+    var actor = story.entities.actor;
+    // Remember the actor's location so the barracks builds next to it
+    story.entities.actor_origin = { x: actor.stats.x, y: actor.stats.y };
+    actor.set_dest({ x: actor.stats.x + 700, y: actor.stats.y - 240 });
+  });
+
+  story.on("story.build_barracks", function (ev) {
+    var origin = story.entities.actor_origin || ACTOR;
+    controller.player("user").spawn_barracks({
+      x: origin.x + 40,
+      y: origin.y + 60,
+      uri: "at://did:demo:barracks/com.nahdig.rpg.object/self",
+    });
+  });
+
+  story.on("story.actor_return", function (ev) {
+    var fighter = story.entities.fighter;
+    var actor = story.entities.actor;
+    actor.set_dest({ x: fighter.stats.x - 60, y: fighter.stats.y });
+  });
+
+  story.on("story.speak", function (ev) {
+    story.say("actor", "Hello fighter!");
+  });
+
+  story.on("story.end", function (ev) {
+    story.clear_speech();
+  });
+
+  controller.after_start(function () {
+    story_setup_actor_sprite().then(function () {
+      events.emit("story.begin");
+      setTimeout(function () { events.emit("story.actor_depart"); }, 1600);
+      setTimeout(function () { events.emit("story.build_barracks"); }, 4200);
+      setTimeout(function () { events.emit("story.actor_return"); }, 5800);
+      setTimeout(function () { events.emit("story.speak"); }, 7800);
+      setTimeout(function () { events.emit("story.end"); }, 10600);
+    }).catch(function (err) {
+      console.error("story: actor sprite setup failed", err);
+      events.emit("story.begin");
+    });
+  });
+
+  return story;
+}
+
+window.event_source = event_source;
+window.Story = Story;
+window.speech_bubble = speech_bubble;
+window.run_story = run_story;

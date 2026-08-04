@@ -66,6 +66,7 @@ Author: John Andersen
 	<script src="rts/structure.js" ></script>
 	<script src="rts/player.js" ></script>
 	<script src="rts/controller.js" ></script>
+	<script src="rts/story.js" ></script>
 
 </head>
 
@@ -83,14 +84,14 @@ Author: John Andersen
 
 </html>
 <script>
-// Single init codepath: build a Controller, configure its players and their
-// objects, then start the game. start_game handles unit loading, local record
-// setup, player start, camera control, and spawn flush in order.
+// Single init codepath: build a Controller, configure its players, then start
+// the game. A Story consumes events from its source and drives the controller
+// to create game objects / sprites dynamically — here a scripted beat sequence.
 var controller = new Controller();
 controller.add_player("user");
-controller.player("user").spawn_barracks({});
 start_game(controller, {
   units: "units/",
   local: ["barracks/"],
 });
+run_story(controller);
 </script>

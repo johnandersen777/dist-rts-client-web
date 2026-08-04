@@ -72,6 +72,36 @@ class Controller {
   all() {
     return this.game.all;
   }
+  remove(id) {
+    var u = this.game.all[id];
+    if (!u) {
+      return null;
+    }
+    delete this.game.all[id];
+    delete this.game.middle[id];
+    delete this.game.front[id];
+    delete this.game.back[id];
+    if (u.player && u.player.units) {
+      delete u.player.units[id];
+    }
+    if (this.active_camera === u) {
+      this.active_camera = null;
+    }
+    return u;
+  }
+  // Run fn once the controller has started (players + camera ready). Runs
+  // immediately if already started.
+  after_start(fn) {
+    if (this.started) {
+      fn(this);
+      return this;
+    }
+    if (!this._after_start) {
+      this._after_start = [];
+    }
+    this._after_start.push(fn);
+    return this;
+  }
   start() {
     if (this.started) {
       return;
@@ -92,6 +122,14 @@ class Controller {
     // 3. flush spawn actions queued before start (e.g. spawn_barracks)
     for (var i = 0; i < names.length; i++) {
       this.players[names[i]].flush();
+    }
+    // 4. run deferred after_start callbacks
+    if (this._after_start) {
+      var fns = this._after_start;
+      this._after_start = [];
+      for (var i = 0; i < fns.length; i++) {
+        fns[i](this);
+      }
     }
   }
 }
