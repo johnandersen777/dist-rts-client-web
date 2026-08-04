@@ -29,16 +29,28 @@ class rpg_land {
     this.kind = options.kind || null;
     this.name = options.name || "land";
     this.game = options.game || null;
-    // Placement — game state, supplied by the story/world setup
-    this.start = options.start || null;
-    this.end = options.end || null;
+    // Placement — game state, supplied by the story/world setup. Roads are a
+    // polyline of points (curves + straight sections); start/end is shorthand
+    // for a straight road.
+    this.points = options.points || null;
+    if (!this.points && options.start && options.end) {
+      this.points = [options.start, options.end];
+    }
+    this.start = options.start || (this.points && this.points[0]) || null;
+    this.end = options.end || (this.points && this.points[this.points.length - 1]) || null;
     this.center = options.center || { x: options.x || 0, y: options.y || 0 };
     this.width = options.width || 60;
     this.radius = options.radius || 80;
+    // Draw order within the ground layer: roads bottom (0), market circle on
+    // top (1) so it always covers road tiles. Override via options.z.
+    this.z = (typeof options.z !== "undefined") ? options.z :
+      (this.kind === "marketCircle" ? 1 : 0);
     this.stats = {
       Id: this.name,
-      x: (this.start && this.end) ? (this.start.x + this.end.x) / 2 : this.center.x,
-      y: (this.start && this.end) ? (this.start.y + this.end.y) / 2 : this.center.y,
+      x: (this.points && this.points.length) ?
+        (this.points[0].x + this.points[this.points.length - 1].x) / 2 : this.center.x,
+      y: (this.points && this.points.length) ?
+        (this.points[0].y + this.points[this.points.length - 1].y) / 2 : this.center.y,
     };
     // Screen position, written each frame by adjust_to_controlling
     this.x = 0;
@@ -86,25 +98,21 @@ class rpg_land {
     };
   }
   draw_road(ctx) {
+    if (!this.points || this.points.length < 2) {
+      return;
+    }
     var off = this.screen_off();
-    var s = { x: this.start.x + off.x, y: this.start.y + off.y };
-    var e = { x: this.end.x + off.x, y: this.end.y + off.y };
-    var dx = e.x - s.x;
-    var dy = e.y - s.y;
-    var len = Math.sqrt(dx * dx + dy * dy) || 1;
-    var ang = Math.atan2(dy, dx);
-    var w = this.width;
-    var mx = (s.x + e.x) / 2;
-    var my = (s.y + e.y) / 2;
-    ctx.save();
-    ctx.translate(mx, my);
-    ctx.rotate(ang);
-    rpg_land_cobble(ctx, -len / 2, -w / 2, len, w, 14);
-    // Border
-    ctx.strokeStyle = "#8a8f98";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-len / 2, -w / 2, len, w);
-    ctx.restore();
+    var pts = [];
+    for (var i = 0; i < this.points.length; i++) {
+      pts.push({ x: this.points[i].x + off.x, y: this.points[i].y + off.y });
+    }
+    // Hex tiles along the path: sample the polyline at one hex-radius so the
+    // hexes overlap into a continuous cobblestone corridor that follows curves.
+    var hex_r = Math.max(6, this.width / 2);
+    var samples = rpg_land_sample(pts, hex_r);
+    for (var s = 0; s < samples.length; s++) {
+      rpg_land_hex(ctx, samples[s].x, samples[s].y, hex_r);
+    }
   }
   draw_circle(ctx) {
     var off = this.screen_off();
@@ -138,6 +146,48 @@ function rpg_land_rr(ctx, x, y, w, h, r) {
   ctx.lineTo(x, y + r);
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
+}
+
+// Sample a polyline at ~step px intervals, keeping the vertex points so the
+// shape (curves included) is preserved.
+function rpg_land_sample(pts, step) {
+  var out = [pts[0]];
+  for (var i = 0; i < pts.length - 1; i++) {
+    var ax = pts[i].x;
+    var ay = pts[i].y;
+    var bx = pts[i + 1].x;
+    var by = pts[i + 1].y;
+    var dx = bx - ax;
+    var dy = by - ay;
+    var seg = Math.sqrt(dx * dx + dy * dy);
+    var n = Math.max(1, Math.ceil(seg / step));
+    for (var s = 1; s <= n; s++) {
+      var t = s / n;
+      out.push({ x: ax + dx * t, y: ay + dy * t });
+    }
+  }
+  return out;
+}
+
+// A pointy-top hexagon tile (light grey, darker grout).
+function rpg_land_hex(ctx, x, y, r) {
+  ctx.beginPath();
+  for (var i = 0; i < 6; i++) {
+    var a = Math.PI / 180 * (60 * i - 30);
+    var vx = x + r * Math.cos(a);
+    var vy = y + r * Math.sin(a);
+    if (i === 0) {
+      ctx.moveTo(vx, vy);
+    } else {
+      ctx.lineTo(vx, vy);
+    }
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#c9c9c9";
+  ctx.fill();
+  ctx.strokeStyle = "#9e9e9e";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
 }
 
 // Fill a rect with a light-grey cobblestone pattern: base slab + rounded

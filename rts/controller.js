@@ -17,9 +17,11 @@ class Controller {
     this.active_camera = null;
     this.game = null;
     this.started = false;
+    this.roads = [];          // land roads, queried by sprite road-following
   }
   bind(game) {
     this.game = game;
+    game.controller = this;
     return this;
   }
   add_player(name) {

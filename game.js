@@ -76,9 +76,15 @@ game.prototype.draw = function () {
         this.back[i].draw(this.ctx);
       }
     }
-    for (var i in this.ground) {
-      if (this.should_draw(this.ground[i])) {
-        this.ground[i].draw(this.ctx);
+    // Draw ground bottom-up by z so land items render over each other
+    // deterministically (e.g. market circle over road tiles)
+    var ground_keys = Object.keys(this.ground).sort(function (a, b) {
+      return (this.ground[a].z || 0) - (this.ground[b].z || 0);
+    }.bind(this));
+    for (var gi = 0; gi < ground_keys.length; gi++) {
+      var g = this.ground[ground_keys[gi]];
+      if (this.should_draw(g)) {
+        g.draw(this.ctx);
       }
     }
     for (var i in this.middle) {

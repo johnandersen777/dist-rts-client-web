@@ -72,7 +72,8 @@ class Story {
   spawn(playerName, name, type, options) {
     return this.controller.player(playerName).create_unit(name, type, options);
   }
-  // Place a land item (road, market-circle) in the ground layer, under units
+  // Place a land item (road, market-circle) in the ground layer, under units.
+  // Roads register on the controller so sprite.set_dest can path along them.
   spawn_land(playerName, name, kind, options) {
     options = options || {};
     options.kind = kind;
@@ -80,6 +81,12 @@ class Story {
     options.game = this.game;
     var land = new rpg_land(options);
     this.game.ground[land.stats.Id] = land;
+    if (kind === "road") {
+      if (!this.controller.roads) {
+        this.controller.roads = [];
+      }
+      this.controller.roads.push(land);
+    }
     return land;
   }
   // Remove a named story entity from the world
@@ -267,8 +274,9 @@ function run_story(controller) {
   // Where the actor goes to set up the build; the barracks is placed next to
   // this spot once he arrives.
   var BUILD_SITE = { x: 800, y: 320 };
-  // Instant movement (no acceleration ramp) so beat timing is predictable
-  var MOVE = { max_speed: 300, acceleration: false };
+  // Instant movement (no acceleration ramp) and instant turning so units head
+  // straight at their waypoints instead of swinging in a turn arc off the road
+  var MOVE = { max_speed: 300, acceleration: false, rate_of_turn: 3600 };
 
   story.on("story.begin", function (ev) {
     var meet_x = (FIGHTER.x + ACTOR.x) / 2;
@@ -278,10 +286,16 @@ function run_story(controller) {
       uri: "at://did:demo:market/com.nahdig.rpg.object/marketCircle",
       center: { x: meet_x, y: FIGHTER.y },
     });
+    // S-curve polyline road from the market to the build site. The actor
+    // road-follows along it (see rts/road.js).
     story.entities.road = story.spawn_land("user", "road_main", "road", {
       uri: "at://did:demo:market/com.nahdig.rpg.object/road",
-      start: { x: meet_x, y: FIGHTER.y },
-      end: { x: BUILD_SITE.x, y: BUILD_SITE.y },
+      points: [
+        { x: meet_x, y: FIGHTER.y },
+        { x: meet_x + 120, y: FIGHTER.y - 40 },
+        { x: meet_x + 240, y: FIGHTER.y + 20 },
+        { x: BUILD_SITE.x, y: BUILD_SITE.y },
+      ],
     });
     var fighter = story.spawn("user", "fighter1", "fighter_basic", {
       stats: Object.assign({ x: FIGHTER.x, y: FIGHTER.y }, MOVE),

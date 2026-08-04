@@ -26,6 +26,10 @@ class sprite {
     this.angle = 0;
     this.angle_to_dest = false;
     this.selected = false;
+    // Road-following (see rts/road.js). path = waypoint queue; empty = direct.
+    this.path = null;
+    // How close to a road a unit must be to get on it
+    this.road_affinity = 80;
     // Set all the other options
     for (var prop in options) {
       // For deep cloning things like stats and stats.dests
@@ -237,11 +241,26 @@ class sprite {
     }
   }
   set_dest(dest) {
+    this.path = null;
     this.stats.dest = dest;
+    // If close to a road, follow it toward the destination instead of a
+    // straight line (see rts/road.js). Waypoints advance in at_dest().
+    if (typeof window.road_path === "function" && this.game) {
+      var waypoints = window.road_path(this.game, this, dest, this.road_affinity);
+      if (waypoints && waypoints.length > 1) {
+        this.path = waypoints;
+        this.stats.dest = this.path.shift();
+      }
+    }
     this.set_angle();
     this.send_update();
   }
   at_dest() {
+    if (this.path && this.path.length) {
+      this.stats.dest = this.path.shift();
+      this.set_angle();
+      return;
+    }
     this.stats.dest = {};
     this.angle_to_dest = false;
   }
