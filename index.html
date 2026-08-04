@@ -65,16 +65,9 @@ Author: John Andersen
 	<script src="rts/select.js" ></script>
 	<script src="rts/structure.js" ></script>
 	<script src="rts/player.js" ></script>
+	<script src="rts/controller.js" ></script>
 
 </head>
-
-<div id="top_bar" class="bar" style="top: 0;">
-	<input id="unit_url" value="units/" ></input>
-	<button onclick="load_units();" >Load</button>
-
-	<input id="playername" value="user" ></input>
-	<button onclick="add_and_control();" >Start</button>
-</div>
 
 <div id="bottom_bar" class="bar" style="bottom: 0;">
 	<div id="container" style="">
@@ -90,35 +83,14 @@ Author: John Andersen
 
 </html>
 <script>
-main_game = new space("game_canvas");
-main_game.start();
-
-document.getElementById('playername').value += Math.floor((Math.random() * 100) + 1);
-
-// Demo mode (?demo): auto-load units, start a player, then spawn a barracks
-// that builds through its construction phases on game load.
-function demo_start() {
-  var unit_url = document.getElementById('unit_url').value || "units/";
-  main_game.load_units(unit_url);
-  main_game.start_player(document.getElementById('playername').value);
-  window.on_units_loaded.push(function () {
-    rpg_local.setup("barracks/").then(function () {
-      main_game.spawn_barracks({});
-    });
-  });
-}
-if (location.search.indexOf("demo") !== -1) {
-  demo_start();
-}
-
-function load_units() {
-	var load_url = document.getElementById('unit_url').value;
-	main_game.load_units(load_url);
-}
-
-function add_and_control() {
-	load_units();
-	var new_player = document.getElementById('playername').value;
-	main_game.start_player(new_player);
-}
+// Single init codepath: build a Controller, configure its players and their
+// objects, then start the game. start_game handles unit loading, local record
+// setup, player start, camera control, and spawn flush in order.
+var controller = new Controller();
+controller.add_player("user");
+controller.player("user").spawn_barracks({});
+start_game(controller, {
+  units: "units/",
+  local: ["barracks/"],
+});
 </script>

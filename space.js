@@ -66,12 +66,15 @@ space.prototype.control = function (name) {
   this.controlling.start_movement(this.canvas_div);
 }
 
-space.prototype.start_player = function (name) {
+space.prototype.start_player = function (name, callback) {
+  var self = this;
   var create_and_spawn = function () {
-    this.player = new player(name, this);
-    this.player.spawn();
+    self.player = new player(name, self);
+    self.player.spawn();
+    if (typeof callback === "function") {
+      callback(self.player);
+    }
   }
-  create_and_spawn = create_and_spawn.bind(this);
   if (window.units_loaded) {
     create_and_spawn();
   } else {
@@ -85,10 +88,10 @@ space.prototype.add_unit = function (add) {
   return add;
 }
 
-space.prototype.spawn_barracks = function (options) {
+space.prototype.spawn_barracks = function (player, options) {
   options = options || {};
-  if (!this.player) {
-    throw new Error("spawn_barracks: start a player first");
+  if (!player) {
+    throw new Error("spawn_barracks: a player is required");
   }
   var uri = options.uri || "at://did:demo:barracks/com.nahdig.rpg.object/self";
   var x = options.x;
@@ -101,7 +104,7 @@ space.prototype.spawn_barracks = function (options) {
     y = (this.controlling && typeof this.controlling.stats.y !== "undefined") ?
       this.controlling.stats.y + 80 : 300;
   }
-  return this.player.create_unit("barracks", "rpg_building", {
+  return player.create_unit("barracks", "rpg_building", {
     uri: uri,
     stats: {
       x: x,

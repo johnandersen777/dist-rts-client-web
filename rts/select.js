@@ -20,6 +20,10 @@ class selector {
     // For select box
     this.selectBoxStart = {};
     this.selectBoxEnd = {};
+    // Cached bound handlers so unbind_clicks and multi_select cleanup work
+    this.select_mousedown_bound = this.select_mousedown.bind(this);
+    this.multi_select_mousemove_bound = this.multi_select_mousemove.bind(this);
+    this.multi_select_mouseup_bound = this.multi_select_mouseup.bind(this);
     // Make the Id so this has a name
     this.stats = {
       Id: this.player.Id,
@@ -33,8 +37,10 @@ class selector {
     this.y = 0;
   }
   bind_clicks() {
-    document.addEventListener("mousedown",
-      this.select_mousedown.bind(this));
+    document.addEventListener("mousedown", this.select_mousedown_bound);
+  }
+  unbind_clicks() {
+    document.removeEventListener("mousedown", this.select_mousedown_bound);
   }
   set_dest() {
     if (Object.keys(this.dest).length > 0) {
@@ -79,10 +85,8 @@ class selector {
   multi_select(event) {
     this.selectBoxStart = this.get_mouse_pos(event);
     // Register multi_select listeners
-    document.addEventListener("mousemove",
-      this.multi_select_mousemove.bind(this));
-    document.addEventListener("mouseup",
-      this.multi_select_mouseup.bind(this));
+    document.addEventListener("mousemove", this.multi_select_mousemove_bound);
+    document.addEventListener("mouseup", this.multi_select_mouseup_bound);
   }
 
   multi_select_mouseup(event) {
@@ -94,10 +98,8 @@ class selector {
     this.selectBoxStart = {};
     this.selectBoxEnd = {};
     // Remove multi_select listeners
-    document.removeEventListener("mousemove",
-      this.multi_select_mousemove.bind(this));
-    document.removeEventListener("mouseup",
-      this.multi_select_mouseup.bind(this));
+    document.removeEventListener("mousemove", this.multi_select_mousemove_bound);
+    document.removeEventListener("mouseup", this.multi_select_mouseup_bound);
     return false;
   }
 

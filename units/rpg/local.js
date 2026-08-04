@@ -7,7 +7,7 @@
 //
 // Usage:
 //   rpg_local.setup("barracks/").then(function () {
-//     main_game.spawn_barracks({});
+//     controller.player("user").spawn_barracks({});
 //   });
 
 class rpg_local {
